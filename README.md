@@ -401,9 +401,8 @@ Using Code0 helped me understand application architecture, implement full-stack 
 
 **Developer:** Keerthi Priya N.
 
-**GitHub Repository:** YOUR_GITHUB_REPOSITORY_URL
+**GitHub Repository:** https://github.com/Keerthipriya0802/SubTrack.git
 
-**Live Demo:** YOUR_DEPLOYMENT_URL
 
 ---
 
