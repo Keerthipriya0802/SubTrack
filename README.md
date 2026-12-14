@@ -310,7 +310,6 @@ The frontend linting and production build completed successfully after implement
 
 Screenshots of the application are included below to demonstrate the user interface and major features.
 
-Add your actual screenshots to the `screenshots/` directory and update the image paths.
 
 | Screen | Screenshot |
 |---|---|
