@@ -8,6 +8,7 @@ const { monthlyEquivalent } = require('../utils/calculations');
 const User = require('../models/User');
 const ReminderPreferences = require('../models/ReminderPreferences');
 const withTransaction = require('../utils/withTransaction');
+const { createNotification, eventKey, dateKey } = require('../services/notifications');
 const router = express.Router();
 router.use(auth);
 
@@ -141,6 +142,30 @@ router.put('/:id', async (req, res) => {
       if (preferences?.emailEnabled) {
         sendEmail(user.email, `Price change: ${priceEmail.serviceName}`, `${priceEmail.serviceName} changed to ${priceEmail.amount} ${priceEmail.currency}. Monthly impact: ${priceEmail.monthlyDifference.toFixed(2)} ${priceEmail.currency}.`).catch((error) => console.error('Price alert email failed:', error.message));
       }
+    }
+    if (changedKeys.includes('amount') && oldAmount < Number(subscription.amount)) {
+      await createNotification({
+        userId: req.user._id,
+        subscriptionId: subscription._id,
+        type: 'Price increase',
+        title: 'Subscription price increased',
+        message: `${subscription.serviceName} increased from ${oldAmount} ${subscription.currency} to ${subscription.amount} ${subscription.currency}.`,
+        scheduledDate: new Date(),
+        dedupeKey: eventKey(subscription._id, 'price-increase', dateKey(new Date()), Number(subscription.amount)),
+        channels: ['in-app']
+      });
+    }
+    if (changedKeys.includes('usageStatus') && ['Rarely Used', 'Not Used'].includes(subscription.usageStatus)) {
+      await createNotification({
+        userId: req.user._id,
+        subscriptionId: subscription._id,
+        type: 'Unused subscription',
+        title: 'Subscription may be unused',
+        message: `${subscription.serviceName} is marked ${subscription.usageStatus.toLowerCase()} and may be worth reviewing.`,
+        scheduledDate: new Date(),
+        dedupeKey: eventKey(subscription._id, 'unused', subscription.usageStatus),
+        channels: ['in-app']
+      });
     }
     res.json({ subscription });
   } catch (error) { res.status(400).json({ message: error.message }); }

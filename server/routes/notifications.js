@@ -5,8 +5,47 @@ const router = express.Router();
 router.use(auth);
 
 router.get('/', async (req, res) => {
-  const notifications = await Notification.find({ userId: req.user._id, $or: [{ channels: 'in-app' }, { channels: { $exists: false } }] }).sort({ createdAt: -1 }).limit(100);
-  res.json({ notifications, unreadCount: notifications.filter((item) => !item.isRead).length });
+  try {
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
+    const filter = {
+      userId: req.user._id,
+      $or: [{ channels: 'in-app' }, { channels: { $exists: false } }]
+    };
+    if (req.query.status === 'unread') filter.isRead = false;
+    if (req.query.status === 'read') filter.isRead = true;
+
+    const [notifications, total, unreadCount] = await Promise.all([
+      Notification.find(filter)
+        .select('_id subscriptionId title message type scheduledDate isRead createdAt')
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Notification.countDocuments(filter),
+      Notification.countDocuments({
+        userId: req.user._id,
+        isRead: false,
+        $or: [{ channels: 'in-app' }, { channels: { $exists: false } }]
+      })
+    ]);
+    res.json({
+      notifications,
+      unreadCount,
+      pagination: { page, limit, total, pages: Math.ceil(total / limit) }
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Could not load notifications' });
+  }
+});
+
+router.get('/unread-count', async (req, res) => {
+  const count = await Notification.countDocuments({
+    userId: req.user._id,
+    isRead: false,
+    $or: [{ channels: 'in-app' }, { channels: { $exists: false } }]
+  });
+  res.json({ unreadCount: count });
 });
 
 router.patch('/read-all', async (req, res) => {

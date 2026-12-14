@@ -4,6 +4,8 @@ import { BarChart, Bar, PieChart, Pie, Cell, LineChart, Line, XAxis, YAxis, Tool
 import toast from 'react-hot-toast';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { NotificationIcon } from '../utils/notifications';
+import { relativeTime } from '../utils/time';
 
 const money=(v,c='INR')=>new Intl.NumberFormat('en-IN',{style:'currency',currency:c,maximumFractionDigits:0}).format(v||0);
 const PageHead=({title,sub,eyebrow='MANAGE'})=> <div className="page-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1>{sub&&<p>{sub}</p>}</div></div>;
@@ -49,14 +51,22 @@ export function Health(){
 }
 
 export function Notifications(){
- const [items,setItems]=useState([]); const [loading,setLoading]=useState(true);
- const load=()=>api.get('/notifications').then(({data})=>setItems(data.notifications)).finally(()=>setLoading(false));
- useEffect(()=>{load()},[]);
- const markAll=async()=>{await api.patch('/notifications/read-all');load();toast.success('Notifications marked as read')};
- const markRead=async(item)=>{await api.patch(`/notifications/${item._id}/read`);load()};
- const remove=async(item)=>{await api.delete(`/notifications/${item._id}`);load();toast.success('Notification deleted')};
- if(loading)return <div className="loading-state"><span className="spinner"/></div>;
- return <div><div className="page-heading"><div><p className="eyebrow">INBOX</p><h1>Notifications</h1><p>Renewal reminders and account alerts.</p></div><button className="secondary-button" onClick={markAll}><CheckCheck size={17}/>Mark all read</button></div><div className="notification-list">{items.length?items.map(item=><article className={item.isRead?'notification-row':'notification-row unread'} key={item._id}><div className="notification-icon"><Bell size={18}/></div><div><strong>{item.message}</strong><p>{item.type} · {new Date(item.createdAt).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}</p></div><div className="notification-actions">{!item.isRead&&<button onClick={()=>markRead(item)}>Mark read</button>}<button className="icon-button" onClick={()=>remove(item)} title="Delete"><Trash2 size={17}/></button></div></article>):<div className="empty-state"><Bell size={28}/><h3>You are all caught up</h3><p>New renewal reminders will appear here.</p></div>}</div></div>
+ const [items,setItems]=useState([]); const [loading,setLoading]=useState(true); const [error,setError]=useState('');
+ const [filter,setFilter]=useState('all'); const [page,setPage]=useState(1); const [pagination,setPagination]=useState({page:1,pages:1,total:0});
+ const load=(nextPage=page,nextFilter=filter)=>{setLoading(true);setError('');api.get('/notifications',{params:{page:nextPage,limit:20,status:nextFilter==='all'?undefined:nextFilter}}).then(({data})=>{setItems(data.notifications);setPagination(data.pagination)}).catch(()=>setError('Could not load notifications. Please try again.')).finally(()=>setLoading(false))};
+ useEffect(()=>{
+  api.get('/notifications',{params:{page:1,limit:20,status:filter==='all'?undefined:filter}})
+   .then(({data})=>{setItems(data.notifications);setPagination(data.pagination)})
+   .catch(()=>setError('Could not load notifications. Please try again.'))
+   .finally(()=>setLoading(false));
+ },[filter]);
+ const changeFilter=(next)=>{setLoading(true);setError('');setPage(1);setFilter(next)};
+ const changePage=(next)=>{setPage(next);load(next,filter)};
+ const markAll=async()=>{try{await api.patch('/notifications/read-all');setItems((current)=>current.map((item)=>({...item,isRead:true})));toast.success('Notifications marked as read')}catch{toast.error('Could not mark notifications as read')}};
+ const markRead=async(item)=>{try{await api.patch(`/notifications/${item._id}/read`);setItems((current)=>current.map((entry)=>entry._id===item._id?{...entry,isRead:true}:entry))}catch{toast.error('Could not mark notification as read')}};
+ const remove=async(item)=>{try{await api.delete(`/notifications/${item._id}`);setItems((current)=>current.filter((entry)=>entry._id!==item._id));setPagination((current)=>({...current,total:Math.max(0,current.total-1)}));toast.success('Notification deleted')}catch{toast.error('Could not delete notification')}};
+ return <div><div className="page-heading"><div><p className="eyebrow">INBOX</p><h1>Notifications</h1><p>Renewal reminders and account alerts.</p></div><button className="secondary-button" onClick={markAll}><CheckCheck size={17}/>Mark all read</button></div><div className="notification-filters" role="tablist" aria-label="Notification filters">{[['all','All'],['unread','Unread'],['read','Read']].map(([value,label])=> <button type="button" role="tab" aria-selected={filter===value} className={filter===value?'active':''} key={value} onClick={()=>changeFilter(value)}>{label}</button>)}</div>{loading?<div className="loading-state"><span className="spinner"/></div>:error?<div className="error-state"><Bell size={28}/><h3>Unable to load notifications</h3><p>{error}</p><button className="secondary-button" onClick={()=>load(page,filter)}>Try again</button></div>:<><div className="notification-list">{items.length?items.map(item=><article className={item.isRead?'notification-row':'notification-row unread'} key={item._id}><div className="notification-icon"><NotificationIcon type={item.type} size={18}/></div><div><strong>{item.title || item.type}</strong><p className="notification-message">{item.message}</p><small>{item.type} · {relativeTime(item.createdAt)}</small></div><div className="notification-actions">{!item.isRead&&<button type="button" onClick={()=>markRead(item)}>Mark read</button>}<button className="icon-button" onClick={()=>remove(item)} title="Delete"><Trash2 size={17}/></button></div></article>):<div className="empty-state"><Bell size={28}/><h3>{filter==='all'?'You are all caught up':`No ${filter} notifications`}</h3><p>{filter==='all'?'New account and renewal alerts will appear here.':'There are no notifications in this category.'}</p></div>}</div>{pagination.pages>1&&<div className="notification-pagination"><button type="button" className="secondary-button" disabled={page<=1} onClick={()=>changePage(page-1)}>Previous</button><span>Page {page} of {pagination.pages}</span><button type="button" className="secondary-button" disabled={page>=pagination.pages} onClick={()=>changePage(page+1)}>Next</button></div>}</>}
+ </div>
 }
 
 export function Settings(){
